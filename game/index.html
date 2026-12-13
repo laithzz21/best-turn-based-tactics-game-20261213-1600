@@ -1,0 +1,1284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Emberfall Vale — a turn-based tactics skirmish</title>
+<style>
+  :root{
+    --ink:#f3e9d2; --dim:#b9a888; --panel:#1d1826; --panel2:#2a2138;
+    --gold:#e8b64c; --blue:#4da3ff; --red:#ff5d5d; --green:#62d98c;
+    --line:#4a3d63;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{
+    background:radial-gradient(1200px 700px at 30% 0%, #33254d 0%, #171221 55%, #0d0a14 100%);
+    color:var(--ink); font-family:Georgia,'Times New Roman',serif;
+    min-height:100vh; display:flex; align-items:center; justify-content:center; padding:14px;
+  }
+  #wrap{width:1280px; max-width:100%;}
+  header{
+    display:flex; align-items:baseline; gap:18px; padding:10px 18px 8px;
+    background:linear-gradient(180deg,#2c2142,#1d1826);
+    border:2px solid var(--line); border-bottom:none; border-radius:14px 14px 0 0;
+  }
+  header h1{font-size:30px; letter-spacing:2px; color:var(--gold);
+    text-shadow:0 2px 0 #5a3d08, 0 0 22px rgba(232,182,76,.35); white-space:nowrap;}
+  header h1 .sub{display:block; font-size:12px; letter-spacing:4px; color:var(--dim); font-weight:normal;}
+  #hud{display:flex; gap:10px; margin-left:auto; align-items:center; flex-wrap:wrap; justify-content:flex-end;}
+  .pill{background:#120e1c; border:1px solid var(--line); border-radius:999px;
+    padding:5px 14px; font-size:15px; white-space:nowrap;}
+  .pill b{color:var(--gold);}
+  #phasePill.player{border-color:var(--blue); color:#bcd9ff;}
+  #phasePill.enemy{border-color:var(--red); color:#ffc4c4;}
+  #main{display:flex; border:2px solid var(--line); border-radius:0 0 14px 14px; overflow:hidden;
+    box-shadow:0 24px 60px rgba(0,0,0,.55);}
+  #boardBox{position:relative; background:#0d0a14; line-height:0;}
+  canvas{display:block; cursor:pointer;}
+  #side{width:320px; flex:0 0 320px; background:linear-gradient(180deg,var(--panel2),var(--panel));
+    border-left:2px solid var(--line); padding:14px 16px; display:flex; flex-direction:column; gap:12px;
+    font-size:15px; line-height:1.35;}
+  #side h2{font-size:13px; letter-spacing:3px; color:var(--gold); text-transform:uppercase;
+    border-bottom:1px solid var(--line); padding-bottom:4px;}
+  #objective{color:var(--ink);}
+  #objective .small{color:var(--dim); font-size:13px;}
+  #card{background:#120e1c; border:1px solid var(--line); border-radius:10px; padding:10px 12px; min-height:118px;}
+  #card .name{font-size:20px; color:var(--gold);}
+  #card .cls{color:var(--dim); font-style:italic; font-size:13px; margin-bottom:6px;}
+  #card .stats{display:grid; grid-template-columns:1fr 1fr; gap:2px 14px; font-size:14px;}
+  #card .stats b{float:right; color:#fff;}
+  .hpbar{height:10px; background:#3a1420; border:1px solid #000; border-radius:5px; overflow:hidden; margin:6px 0 8px;}
+  .hpbar i{display:block; height:100%; background:linear-gradient(90deg,#3fae62,#7fe08f);}
+  .hpbar.foe i{background:linear-gradient(90deg,#c23b3b,#ff8a6b);}
+  #preview{background:#241332; border:1px solid #7a4d9e; border-radius:10px; padding:10px 12px; display:none;}
+  #preview .vs{font-size:17px; color:#e6ccff; text-align:center;}
+  #preview table{width:100%; font-size:14px; border-collapse:collapse; margin-top:4px;}
+  #preview td{padding:1px 2px;} #preview td:last-child{text-align:right; color:#fff; font-weight:bold;}
+  #order{list-style:none; display:flex; flex-direction:column; gap:3px; font-size:14px;}
+  #order li{display:flex; align-items:center; gap:8px; padding:3px 8px; border-radius:6px; background:rgba(255,255,255,.03);}
+  #order li.active{background:rgba(232,182,76,.18); outline:1px solid var(--gold);}
+  #order li.done{opacity:.42;} #order li.dead{opacity:.3; text-decoration:line-through;}
+  #order .dot{width:11px; height:11px; border-radius:50%; flex:0 0 11px; border:1px solid #000;}
+  #order .hp{margin-left:auto; color:var(--dim); font-size:13px;}
+  #log{flex:1; min-height:64px; overflow:hidden; color:var(--dim); font-size:13.5px;
+    display:flex; flex-direction:column; justify-content:flex-end; gap:2px;}
+  #log .good{color:var(--green);} #log .bad{color:var(--red);} #log .gold{color:var(--gold);}
+  #buttons{display:flex; gap:8px;}
+  button{flex:1; font-family:inherit; font-size:16px; padding:10px 6px; border-radius:9px; cursor:pointer;
+    background:linear-gradient(180deg,#4a3568,#33254d); color:var(--ink); border:1px solid var(--gold);}
+  button:hover:not(:disabled){background:linear-gradient(180deg,#5d4484,#402f5e);}
+  button:disabled{opacity:.38; cursor:default;}
+  #endTurn{background:linear-gradient(180deg,#8a6420,#6b4c12); font-weight:bold; letter-spacing:1px;}
+  #hint{color:var(--dim); font-size:12.5px; text-align:center;}
+  kbd{background:#120e1c; border:1px solid var(--line); border-bottom-width:2px; border-radius:4px; padding:0 5px; font-family:inherit;}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <header>
+    <h1>EMBERFALL VALE<span class="sub">BANNER OF THE HOLLOW KING</span></h1>
+    <div id="hud">
+      <span class="pill">Turn <b id="turnNo">1</b></span>
+      <span class="pill" id="phasePill">Your phase</span>
+      <span class="pill">Vale company <b id="aliveP">5</b></span>
+      <span class="pill">Hollow host <b id="aliveE">7</b></span>
+      <span class="pill">Seed <b id="seedNo">7</b></span>
+    </div>
+  </header>
+  <div id="main">
+    <div id="boardBox"><canvas id="cv" width="960" height="640"></canvas></div>
+    <aside id="side">
+      <div id="objective">
+        <h2>Objective</h2>
+        <p>Rout the Hollow host and fell <b style="color:var(--gold)">Malachar, the Hollow King</b>,
+        before your company falls.</p>
+        <p class="small">Forest +2 defence · Hill +1 defence, +1 bow range ·
+        Fort +3 defence and mends 4 HP each dawn · River and walls bar the way.</p>
+      </div>
+      <div>
+        <h2>Selected unit</h2>
+        <div id="card"></div>
+      </div>
+      <div id="preview"></div>
+      <div>
+        <h2>Turn order</h2>
+        <ul id="order"></ul>
+      </div>
+      <div id="log"></div>
+      <div id="buttons">
+        <button id="waitBtn">Wait</button>
+        <button id="endTurn">End Turn ⏎</button>
+        <button id="restartBtn">Restart</button>
+      </div>
+      <p id="hint">Click a unit, then a blue tile, then a red foe.<br>
+      <kbd>←↑↓→</kbd> cursor · <kbd>Enter</kbd> confirm · <kbd>Tab</kbd> next unit ·
+      <kbd>E</kbd> end turn · <kbd>D</kbd> threat range · <kbd>Esc</kbd> cancel · <kbd>R</kbd> restart · <kbd>H</kbd> help</p>
+    </aside>
+  </div>
+</div>
+<script>
+"use strict";
+/* =====================================================================
+   EMBERFALL VALE — Banner of the Hollow King
+   An original turn-based tactics skirmish in one offline file.
+
+   Five heroes of the Vale company cross a river valley to rout the
+   Hollow host. Every unit moves once and strikes once per phase:
+   blue tiles are reachable ground, red tiles are striking range,
+   and the side panel previews damage, hit chance and the counter
+   before you commit. Terrain is a weapon — forest and hills blunt
+   blows, the old fort mends whoever holds it, and the river forces
+   both armies through two narrow crossings.
+
+   Deterministic: ?seed=N fixes every die roll. Screenshot staging:
+   ?shot=cover|battle|enemy|victory&seed=7 freezes a composed scene.
+   ===================================================================== */
+
+// ---------- deterministic randomness ----------
+const params = new URLSearchParams(location.search);
+const SEED = (parseInt(params.get("seed") || "7", 10) || 7) >>> 0;
+const SHOT = params.get("shot") || "";
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+let rng = mulberry32(SEED);
+// Stable per-tile hash so terrain detail never flickers between frames.
+function tileHash(x,y,k){let h=(x*374761393+y*668265263+k*974634211)^0x5bf03635;h=Math.imul(h^h>>>13,1274126177);return((h^h>>>16)>>>0)/4294967296;}
+
+// ---------- board & terrain ----------
+const COLS=12, ROWS=8, TILE=80;
+const cv=document.getElementById("cv"), ctx=cv.getContext("2d");
+// . plain  F forest  H hill  ~ river  # wall  B bridge  T fort(tower)  r road
+const MAP=[
+  "..F...~~..F.",
+  ".F..H.~...#.",
+  "....F.B..F..",
+  "rr..H.~~.H..",
+  "..F...B..F..",
+  ".H..F.~~..#.",
+  "....T.~...F.",
+  "..F...~~..H.",
+];
+const TERRAIN={
+  ".":{name:"Meadow", cost:1, def:0},
+  "r":{name:"Old road", cost:1, def:0},
+  "F":{name:"Emberwood", cost:2, def:2},
+  "H":{name:"Hill", cost:2, def:1},
+  "T":{name:"Old fort", cost:1, def:3},
+  "B":{name:"Bridge", cost:1, def:0},
+  "~":{name:"River", cost:Infinity, def:0},
+  "#":{name:"Ruined wall", cost:Infinity, def:0},
+};
+const terrainAt=(x,y)=>TERRAIN[MAP[y][x]];
+const inBoard=(x,y)=>x>=0&&y>=0&&x<COLS&&y<ROWS;
+const dist=(a,b)=>Math.abs(a.x-b.x)+Math.abs(a.y-b.y);
+
+// ---------- unit classes ----------
+const CLASSES={
+  warden:  {label:"Warden",        move:4, minR:1, maxR:1, hp:30, atk:11, def:5, hit:92, weapon:"Oathblade",  cloak:"#2f6fd0", trim:"#bcd9ff", blurb:"Shield of the Vale. Holds any ground."},
+  lancer:  {label:"Lancer",        move:6, minR:1, maxR:1, hp:26, atk:12, def:3, hit:90, weapon:"Ash lance",  cloak:"#1f9e8f", trim:"#c2f2e8", blurb:"Fastest hooves in the valley. Strikes first, rides far."},
+  longbow: {label:"Longbow",       move:4, minR:2, maxR:3, hp:20, atk:10, def:2, hit:88, weapon:"Yew longbow",cloak:"#3f9e4d", trim:"#d8f5c8", blurb:"Death from three fields away. Helpless up close."},
+  mage:    {label:"Embermage",     move:4, minR:1, maxR:2, hp:19, atk:13, def:1, hit:86, weapon:"Emberbrand", cloak:"#8b4fd8", trim:"#ecd9ff", blurb:"Fire ignores forest and fort alike."},
+  mender:  {label:"Mender",        move:5, minR:1, maxR:2, hp:21, atk:6,  def:2, hit:90, weapon:"Dawn staff", cloak:"#e8e3d5", trim:"#e8b64c", blurb:"Mends allies for 10 HP instead of striking foes.", heals:true},
+  husk:    {label:"Husk",          move:4, minR:1, maxR:1, hp:20, atk:9,  def:2, hit:85, weapon:"Rust blade", cloak:"#7a4a3a", trim:"#d8b49a", blurb:"An empty suit of armour that still marches."},
+  stalker: {label:"Stalker",       move:6, minR:1, maxR:1, hp:18, atk:11, def:1, hit:92, weapon:"Twin fangs", cloak:"#4a4a5e", trim:"#c9c9dd", blurb:"Quick and cruel. Hunts your wounded."},
+  brute:   {label:"Brute",         move:3, minR:1, maxR:1, hp:36, atk:14, def:4, hit:80, weapon:"Gate maul",  cloak:"#8f2f2f", trim:"#ffb49a", blurb:"Slow as a siege engine, hits like one."},
+  hexer:   {label:"Hexer",         move:4, minR:1, maxR:2, hp:17, atk:12, def:1, hit:86, weapon:"Hexbrand",   cloak:"#5e2f6e", trim:"#e0aaff", blurb:"Curses that slip past every shield."},
+  warlord: {label:"Hollow King",   move:4, minR:1, maxR:2, hp:40, atk:15, def:5, hit:90, weapon:"Kingsbane",  cloak:"#2b2b33", trim:"#e8b64c", blurb:"Malachar himself. Fell him and the host breaks.", boss:true},
+};
+let nextId=1;
+function makeUnit(side,cls,name,x,y){
+  const c=CLASSES[cls];
+  return {id:nextId++, side, cls, name, x, y, px:x*TILE, py:y*TILE,
+    hp:c.hp, maxHp:c.hp, acted:false, moved:false, alive:true, kills:0, flash:0};
+}
+function freshArmies(){
+  nextId=1;
+  return [
+    makeUnit("player","warden","Ser Branna",1,3),
+    makeUnit("player","lancer","Tomas Vale",1,5),
+    makeUnit("player","longbow","Wren Hallow",0,2),
+    makeUnit("player","mage","Ilya Ember",0,5),
+    makeUnit("player","mender","Sister Odal",0,4),
+    makeUnit("enemy","husk","Husk",9,2),
+    makeUnit("enemy","husk","Husk",9,5),
+    makeUnit("enemy","stalker","Stalker",8,4),
+    makeUnit("enemy","brute","Brute",10,3),
+    makeUnit("enemy","hexer","Hexer",10,1),
+    makeUnit("enemy","stalker","Stalker",10,6),
+    makeUnit("enemy","warlord","Malachar",11,4),
+  ];
+}
+// ---------- game state ----------
+const G={
+  units:[], turn:1, phase:"player", mode:"cover", // cover|select|target|anim|enemy|over|help
+  selected:null, cursor:{x:1,y:3}, reach:new Map(), targets:[],
+  hoverTarget:null, floaters:[], particles:[], log:[], banner:null,
+  winner:null, stats:{dealt:0,taken:0,kills:0,healed:0}, frozen:false, showThreat:false,
+  shake:0, startedAt:Date.now(),
+};
+const unitAt=(x,y)=>G.units.find(u=>u.alive&&u.x===x&&u.y===y);
+const living=side=>G.units.filter(u=>u.alive&&u.side===side);
+const key=(x,y)=>x+","+y;
+function logMsg(text,cls){ G.log.push({text,cls:cls||""}); if(G.log.length>6)G.log.shift(); renderLog(); }
+function renderLog(){
+  document.getElementById("log").innerHTML=
+    G.log.map(m=>`<div class="${m.cls}">${m.text}</div>`).join("");
+}
+function showBanner(text,sub,colour){
+  G.banner={text,sub:sub||"",colour:colour||"#e8b64c",until:performance.now()+1500};
+}
+
+// ---------- movement: Dijkstra over terrain costs ----------
+function reachable(u){
+  const c=CLASSES[u.cls], best=new Map(), prev=new Map();
+  const pq=[{x:u.x,y:u.y,cost:0}]; best.set(key(u.x,u.y),0);
+  while(pq.length){
+    pq.sort((a,b)=>a.cost-b.cost);
+    const cur=pq.shift();
+    if(cur.cost>best.get(key(cur.x,cur.y))) continue;
+    for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+      const nx=cur.x+dx, ny=cur.y+dy;
+      if(!inBoard(nx,ny)) continue;
+      const step=terrainAt(nx,ny).cost;
+      if(step===Infinity) continue;
+      const occ=unitAt(nx,ny);
+      if(occ&&occ.side!==u.side) continue;          // foes block the path
+      const nc=cur.cost+step;
+      if(nc>c.move) continue;
+      if(nc<(best.get(key(nx,ny))??Infinity)){
+        best.set(key(nx,ny),nc); prev.set(key(nx,ny),key(cur.x,cur.y));
+        pq.push({x:nx,y:ny,cost:nc});
+      }
+    }
+  }
+  // Cannot end the move on an occupied tile (passing allies is fine).
+  for(const k of [...best.keys()]){
+    const [x,y]=k.split(",").map(Number), occ=unitAt(x,y);
+    if(occ&&occ!==u) best.delete(k);
+  }
+  return {tiles:best, prev};
+}
+function pathTo(reach,u,tx,ty){
+  const path=[]; let k=key(tx,ty);
+  while(k&&k!==key(u.x,u.y)){ const [x,y]=k.split(",").map(Number); path.unshift({x,y}); k=reach.prev.get(k); }
+  return path;
+}
+// Tiles a unit could strike from a given square (for range display).
+function strikeTiles(u,fromX,fromY){
+  const c=CLASSES[u.cls];
+  let maxR=c.maxR;
+  if(u.cls==="longbow"&&MAP[fromY][fromX]==="H") maxR+=1;   // high ground extends the bow
+  const out=[];
+  for(let x=0;x<COLS;x++)for(let y=0;y<ROWS;y++){
+    const d=Math.abs(x-fromX)+Math.abs(y-fromY);
+    if(d>=c.minR&&d<=maxR) out.push({x,y});
+  }
+  return out;
+}
+function targetsFrom(u,fromX,fromY){
+  const c=CLASSES[u.cls];
+  return strikeTiles(u,fromX,fromY)
+    .map(t=>unitAt(t.x,t.y))
+    .filter(v=>v&&v!==u&&(c.heals ? v.side===u.side&&v.hp<v.maxHp : v.side!==u.side));
+}
+
+// ---------- combat maths ----------
+function forecast(att,def){
+  const a=CLASSES[att.cls], d=CLASSES[def.cls];
+  const magic=(att.cls==="mage"||att.cls==="hexer"||att.cls==="warlord");
+  const ground=magic?0:terrainAt(def.x,def.y).def;
+  const dmg=Math.max(1,a.atk-d.def-ground);
+  let hit=a.hit+(MAP[att.y][att.x]==="H"?5:0)-ground*4;
+  hit=Math.max(35,Math.min(99,hit));
+  const crit=att.cls==="stalker"?18:10;
+  // Counter: only if the defender's weapon reaches back and they live.
+  let counter=null;
+  if(!d.heals){
+    const dd=dist(att,def);
+    let maxR=d.maxR; if(def.cls==="longbow"&&MAP[def.y][def.x]==="H")maxR+=1;
+    if(dd>=d.minR&&dd<=maxR){
+      const cMagic=(def.cls==="mage"||def.cls==="hexer"||def.cls==="warlord");
+      const cGround=cMagic?0:terrainAt(att.x,att.y).def;
+      counter={dmg:Math.max(1,d.atk-a.def-cGround),
+               hit:Math.max(35,Math.min(99,d.hit-cGround*4))};
+    }
+  }
+  return {dmg,hit,crit,counter,lethal:dmg>=def.hp};
+}
+function addFloater(u,text,colour,big){
+  G.floaters.push({x:u.px+TILE/2,y:u.py+6,text,colour,big:!!big,born:performance.now()});
+}
+function burst(u,colour,n){
+  for(let i=0;i<(n||16);i++){
+    const a=rng()*Math.PI*2, s=0.6+rng()*2.4;
+    G.particles.push({x:u.px+TILE/2,y:u.py+TILE/2,vx:Math.cos(a)*s,vy:Math.sin(a)*s-1,
+      life:1,colour,r:2+rng()*3});
+  }
+}
+const sleep=ms=>new Promise(r=>setTimeout(r,G.frozen?0:ms));
+// Tiny WebAudio bleeps, created lazily on first use (browsers require a
+// user gesture); M toggles them. No audio files, nothing fetched.
+let audioCtx=null, muted=false;
+function beep(freq,dur,type,vol){
+  if(muted||G.frozen)return;
+  try{
+    audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
+    const o=audioCtx.createOscillator(), g=audioCtx.createGain();
+    o.type=type||"triangle"; o.frequency.value=freq;
+    g.gain.setValueAtTime(vol||0.06,audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001,audioCtx.currentTime+(dur||0.12));
+    o.connect(g).connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime+(dur||0.12));
+  }catch(e){/* sound is a garnish, never a blocker */}
+}
+function strike(att,def){
+  const f=forecast(att,def);
+  if(rng()*100<f.hit){
+    const crit=rng()*100<f.crit;
+    const dmg=crit?Math.round(f.dmg*1.5):f.dmg;
+    def.hp-=dmg; def.flash=performance.now();
+    addFloater(def,(crit?"CRIT ":"")+"-"+dmg,crit?"#ffd34d":"#ffffff",crit);
+    burst(def,crit?"#ffd34d":"#ff8a6b",crit?26:14);
+    if(crit)G.shake=Math.max(G.shake,5);
+    beep(crit?880:220,crit?0.22:0.13,crit?"square":"sawtooth",0.05);
+    if(att.side==="player")G.stats.dealt+=dmg; else G.stats.taken+=dmg;
+    logMsg(`${att.name} hits ${def.name} for ${dmg}${crit?" — a critical blow!":"."}`,
+           att.side==="player"?"good":"bad");
+    if(def.hp<=0) killUnit(def,att);
+    return dmg;
+  }
+  addFloater(def,"MISS","#b9a888"); beep(160,0.1,"sine",0.04);
+  logMsg(`${att.name} strikes at ${def.name} — and misses!`,"");
+  return 0;
+}
+function killUnit(u,killer){
+  u.alive=false; u.hp=0; burst(u,"#e8b64c",34); G.shake=Math.max(G.shake,6);
+  if(killer){killer.kills++; if(killer.side==="player")G.stats.kills++;}
+  logMsg(`${u.name} has fallen!`,u.side==="player"?"bad":"gold");
+  checkEnd();
+}
+function checkEnd(){
+  if(G.mode==="over")return;
+  if(!living("enemy").length||!G.units.some(u=>u.cls==="warlord"&&u.alive)) endGame(true);
+  else if(!living("player").length) endGame(false);
+}
+function endGame(won){
+  G.winner=won?"player":"enemy"; G.mode="over"; G.selected=null;
+  showBanner(won?"VICTORY":"DEFEAT",won?"The Hollow King is broken. The vale is free.":"The company falls. The vale goes dark.",won?"#e8b64c":"#ff5d5d");
+  logMsg(won?"Victory! The banner of Emberfall still flies.":"Defeat. No banner flies over the vale tonight.",won?"gold":"bad");
+  syncPanel();
+}
+async function resolveCombat(att,def){
+  G.mode="anim"; syncPanel();
+  // Lunge toward the target and back.
+  const ox=att.px, oy=att.py;
+  att.px+=Math.sign(def.px-att.px)*16; att.py+=Math.sign(def.py-att.py)*16;
+  await sleep(190); att.px=ox; att.py=oy;
+  if(CLASSES[att.cls].heals){
+    const healed=Math.min(10,def.maxHp-def.hp);
+    def.hp+=healed; G.stats.healed+=healed;
+    addFloater(def,"+"+healed,"#62d98c",true); burst(def,"#62d98c",18);
+    logMsg(`${att.name} mends ${def.name} for ${healed} HP.`,"good");
+  }else{
+    strike(att,def);
+    await sleep(420);
+    if(def.alive&&att.alive&&forecast(def,att).counter){
+      const ox2=def.px, oy2=def.py;
+      def.px+=Math.sign(att.px-def.px)*14; def.py+=Math.sign(att.py-def.py)*14;
+      await sleep(170); def.px=ox2; def.py=oy2;
+      logMsg(`${def.name} counterattacks!`,"");
+      strike(def,att);
+      await sleep(420);
+    }
+  }
+  att.acted=true;
+  if(G.mode!=="over"){ G.mode=G.phase==="player"?"select":"enemy"; }
+  G.selected=null; G.targets=[]; G.hoverTarget=null;
+  // Keep the player's hands moving: hand command straight to the next
+  // ready hero, or say plainly that the phase is spent.
+  if(G.phase==="player"&&G.mode==="select"){
+    const next=living("player").find(v=>!v.acted);
+    if(next)selectUnit(next);
+    else logMsg("Every hero has acted — press E to end the turn.","gold");
+  }
+  syncPanel();
+}
+async function animateMove(u,path){
+  for(const step of path){
+    const sx=u.px, sy=u.py, tx=step.x*TILE, ty=step.y*TILE, t0=performance.now();
+    await new Promise(done=>{
+      const tick=()=>{
+        const t=G.frozen?1:Math.min(1,(performance.now()-t0)/130);
+        u.px=sx+(tx-sx)*t; u.py=sy+(ty-sy)*t;
+        if(t<1)requestAnimationFrame(tick); else done();
+      }; tick();
+    });
+    u.x=step.x; u.y=step.y;
+  }
+  u.px=u.x*TILE; u.py=u.y*TILE; u.moved=true;
+}
+// ---------- enemy AI ----------
+// Each foe weighs every reachable square and every hero it could strike
+// from there: expected damage, a kill bonus, a taste for wounded prey,
+// minus the counter it would eat, plus the safety of good ground.
+// With nobody in reach it marches on the nearest hero, preferring
+// forest and fort tiles on the way.
+function aiPlan(u){
+  const reach=reachable(u);
+  let best=null;
+  for(const k of reach.tiles.keys()){
+    const [x,y]=k.split(",").map(Number);
+    const ground=terrainAt(x,y).def;
+    for(const t of strikeTiles(u,x,y)){
+      const v=unitAt(t.x,t.y);
+      if(!v||v.side!=="player")continue;
+      const keep={x:u.x,y:u.y}; u.x=x; u.y=y;
+      const f=forecast(u,v); u.x=keep.x; u.y=keep.y;
+      let score=f.dmg*(f.hit/100)*2 + ground*1.5;
+      if(f.lethal)score+=26;
+      score+=(1-v.hp/v.maxHp)*9;                       // finish the wounded
+      if(v.cls==="mender"||v.cls==="mage")score+=4;    // hunt the fragile
+      if(f.counter)score-=f.counter.dmg*(f.counter.hit/100)*1.1;
+      if(!best||score>best.score)best={score,x,y,target:v,reach};
+    }
+  }
+  if(best)return best;
+  // No strike available: advance toward the closest hero.
+  let bestStep=null;
+  for(const k of reach.tiles.keys()){
+    const [x,y]=k.split(",").map(Number);
+    const near=Math.min(...living("player").map(p=>Math.abs(p.x-x)+Math.abs(p.y-y)));
+    const score=-near*3+terrainAt(x,y).def*1.2+(u.cls==="warlord"?-Math.abs(x-11):0);
+    if(!bestStep||score>bestStep.score)bestStep={score,x,y,target:null,reach};
+  }
+  return bestStep;
+}
+async function enemyPhase(){
+  G.phase="enemy"; G.mode="enemy"; G.selected=null; G.targets=[];
+  showBanner("HOLLOW HOST","The dead take their turn.","#ff5d5d");
+  logMsg("— The Hollow host moves —","bad"); syncPanel();
+  await sleep(950);
+  for(const u of G.units.filter(v=>v.side==="enemy")){
+    if(!u.alive||G.mode==="over")continue;
+    G.selected=u; G.cursor={x:u.x,y:u.y}; syncPanel();
+    await sleep(330);
+    const plan=aiPlan(u);
+    if(plan&&(plan.x!==u.x||plan.y!==u.y)){
+      await animateMove(u,pathTo(plan.reach,u,plan.x,plan.y));
+    }
+    if(plan&&plan.target&&plan.target.alive){
+      await sleep(180);
+      await resolveCombat(u,plan.target);
+      G.mode="enemy";
+    }else{ u.acted=true; }
+    G.selected=null; syncPanel();
+    await sleep(240);
+  }
+  if(G.mode==="over")return;
+  startPlayerTurn();
+}
+function startPlayerTurn(){
+  G.turn++; G.phase="player"; G.mode="select";
+  for(const u of G.units){u.acted=false;u.moved=false;}
+  // The old fort mends whoever holds it at dawn.
+  for(const u of G.units){
+    if(u.alive&&MAP[u.y][u.x]==="T"&&u.hp<u.maxHp){
+      const healed=Math.min(4,u.maxHp-u.hp); u.hp+=healed;
+      addFloater(u,"+"+healed,"#62d98c");
+      logMsg(`The old fort mends ${u.name} for ${healed} HP.`,"good");
+    }
+  }
+  showBanner("TURN "+G.turn,"Your phase — command the company.","#4da3ff");
+  logMsg(`— Turn ${G.turn}: your phase —`,"gold");
+  const first=living("player")[0];
+  if(first)G.cursor={x:first.x,y:first.y};
+  syncPanel();
+}
+function endPlayerTurn(){
+  if(G.phase!=="player"||G.mode==="anim"||G.mode==="over"||G.mode==="cover")return;
+  for(const u of living("player"))u.acted=true;
+  enemyPhase();
+}
+
+// ---------- player interaction ----------
+function selectUnit(u){
+  G.selected=u; G.cursor={x:u.x,y:u.y};
+  G.reach=reachable(u); G.mode="select"; G.targets=[]; G.hoverTarget=null;
+  syncPanel();
+}
+async function confirmTile(x,y){
+  if(G.mode==="cover"){startBattle();return;}
+  if(G.mode==="over"){restart();return;}
+  if(G.phase!=="player"||G.mode==="anim"||G.mode==="enemy"||G.mode==="help")return;
+  const clicked=unitAt(x,y);
+  // Choosing a strike target.
+  if(G.mode==="target"&&G.selected){
+    const t=G.targets.find(v=>v.x===x&&v.y===y);
+    if(t){ await resolveCombat(G.selected,t); return; }
+    if(clicked===G.selected){ finishUnit(G.selected); return; }
+    // Clicking elsewhere falls through to a fresh selection.
+    G.mode="select"; G.targets=[];
+  }
+  // Selecting one of your ready heroes.
+  if(clicked&&clicked.side==="player"&&!clicked.acted){ selectUnit(clicked); return; }
+  if(clicked){ G.selected=clicked; G.cursor={x,y}; syncPanel(); return; }
+  // Moving the selected hero.
+  const u=G.selected;
+  if(u&&u.side==="player"&&!u.acted&&!u.moved&&G.reach.tiles.has(key(x,y))){
+    G.mode="anim"; syncPanel();
+    await animateMove(u,pathTo(G.reach,u,x,y));
+    G.targets=targetsFrom(u,u.x,u.y);
+    if(G.targets.length){
+      G.mode="target";
+      logMsg(CLASSES[u.cls].heals
+        ? `${u.name} can mend an ally — choose, or click ${u.name} to wait.`
+        : `${u.name} is in striking range — choose a foe, or click ${u.name} to wait.`,"");
+    }else finishUnit(u);
+    syncPanel();
+  }
+}
+function finishUnit(u){
+  u.acted=true; G.selected=null; G.targets=[]; G.hoverTarget=null; G.mode="select";
+  logMsg(`${u.name} holds position.`,"");
+  const next=living("player").find(v=>!v.acted);
+  if(next)G.cursor={x:next.x,y:next.y};
+  else logMsg("Every hero has acted — end the turn when ready.","gold");
+  syncPanel();
+}
+function cycleUnit(){
+  const ready=living("player").filter(u=>!u.acted);
+  if(!ready.length)return;
+  const i=G.selected?ready.indexOf(G.selected):-1;
+  selectUnit(ready[(i+1)%ready.length]);
+}
+function startBattle(){
+  G.mode="select"; G.phase="player";
+  showBanner("TURN 1","Your phase — command the company.","#4da3ff");
+  logMsg("The Hollow host holds the far bank. Cross the river!","gold");
+  const first=living("player")[0];
+  if(first)selectUnit(first);
+  syncPanel();
+}
+function restart(){
+  rng=mulberry32(SEED);
+  G.units=freshArmies(); G.turn=1; G.phase="player"; G.mode="select";
+  G.selected=null; G.targets=[]; G.floaters=[]; G.particles=[]; G.log=[];
+  G.winner=null; G.stats={dealt:0,taken:0,kills:0,healed:0};
+  logMsg("A new dawn over Emberfall Vale.","gold");
+  startBattle();
+}
+// ---------- drawing: the valley ----------
+function drawTerrain(now){
+  for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){
+    const t=MAP[y][x], px=x*TILE, py=y*TILE, h=tileHash(x,y,1);
+    // Base ground: meadow greens, warm road, cold river.
+    let base;
+    if(t==="~")base="#2e6ea8";
+    else if(t==="r")base="#a98a5e";
+    else if(t==="B")base="#8a6a44";
+    else if(t==="T")base="#8d8578";
+    else if(t==="#")base="#6e6a63";
+    else base=(x+y)%2? "#5d8f4a":"#659a50";
+    ctx.fillStyle=base; ctx.fillRect(px,py,TILE,TILE);
+    if(t==="."||t==="F"||t==="H"){
+      // Grass flecks, deterministic per tile.
+      ctx.strokeStyle="rgba(30,70,25,.45)"; ctx.lineWidth=2;
+      for(let i=0;i<7;i++){
+        const gx=px+8+tileHash(x,y,i+2)*64, gy=py+10+tileHash(x,y,i+20)*60;
+        ctx.beginPath(); ctx.moveTo(gx,gy); ctx.lineTo(gx+3,gy-7); ctx.stroke();
+      }
+      if(h>0.82){ // a few ember-orange wildflowers
+        ctx.fillStyle="#f0a03c";
+        for(let i=0;i<4;i++){ctx.beginPath();
+          ctx.arc(px+14+tileHash(x,y,i+40)*52,py+14+tileHash(x,y,i+50)*52,3,0,7);ctx.fill();}
+      }
+    }
+    if(t==="r"){
+      ctx.fillStyle="rgba(90,70,45,.5)";
+      for(let i=0;i<5;i++){ctx.beginPath();
+        ctx.ellipse(px+12+tileHash(x,y,i+3)*56,py+16+tileHash(x,y,i+9)*48,7,4,0,0,7);ctx.fill();}
+    }
+    if(t==="~"){
+      ctx.strokeStyle="rgba(190,230,255,.75)"; ctx.lineWidth=3; ctx.lineCap="round";
+      for(let i=0;i<3;i++){
+        const wy=py+18+i*22, off=Math.sin(now/480+x*1.7+i*2)*6;
+        ctx.beginPath();
+        ctx.moveTo(px+8+off,wy);
+        ctx.quadraticCurveTo(px+26+off,wy-7,px+42+off,wy);
+        ctx.quadraticCurveTo(px+56+off,wy+7,px+70+off,wy);
+        ctx.stroke();
+      }
+      ctx.fillStyle="rgba(255,255,255,.25)";
+      ctx.fillRect(px,py,4,TILE); ctx.fillRect(px+TILE-4,py,4,TILE);
+    }
+    if(t==="B"){
+      ctx.fillStyle="#9c7a50";
+      for(let i=0;i<5;i++)ctx.fillRect(px+3,py+4+i*15,TILE-6,11);
+      ctx.fillStyle="#6e5133";
+      ctx.fillRect(px,py,7,TILE); ctx.fillRect(px+TILE-7,py,7,TILE);
+      ctx.strokeStyle="rgba(60,40,20,.6)"; ctx.lineWidth=2;
+      for(let i=0;i<5;i++){ctx.beginPath();ctx.moveTo(px+3,py+4+i*15);ctx.lineTo(px+TILE-3,py+4+i*15);ctx.stroke();}
+    }
+    if(t==="F"){
+      // Three emberwood pines with autumn crowns.
+      const trees=[[24,52,30],[52,40,36],[38,64,26]];
+      for(const [tx,ty,s] of trees){
+        ctx.fillStyle="#5a3d22"; ctx.fillRect(px+tx-3,py+ty-6,6,12);
+        for(let tier=0;tier<3;tier++){
+          const w=s*(1-tier*0.26), top=py+ty-s+tier*(s*0.3);
+          ctx.fillStyle=["#2e6b34","#3a7d3c","#c96a2c"][tier===2&&h>0.5?2:tier];
+          ctx.beginPath();
+          ctx.moveTo(px+tx-w/2,top+s*0.42); ctx.lineTo(px+tx,top); ctx.lineTo(px+tx+w/2,top+s*0.42);
+          ctx.closePath(); ctx.fill();
+        }
+      }
+    }
+    if(t==="H"){
+      ctx.fillStyle="#7d9a58";
+      ctx.beginPath(); ctx.moveTo(px+6,py+68); ctx.quadraticCurveTo(px+40,py+8,px+74,py+68); ctx.closePath(); ctx.fill();
+      ctx.fillStyle="#93b06a";
+      ctx.beginPath(); ctx.moveTo(px+22,py+68); ctx.quadraticCurveTo(px+40,py+22,px+58,py+68); ctx.closePath(); ctx.fill();
+      ctx.fillStyle="#e8e3d5"; // pale summit stone
+      ctx.beginPath(); ctx.moveTo(px+33,py+30); ctx.lineTo(px+40,py+18); ctx.lineTo(px+47,py+30);
+      ctx.quadraticCurveTo(px+40,py+35,px+33,py+30); ctx.fill();
+      ctx.strokeStyle="rgba(60,80,40,.55)"; ctx.lineWidth=2;
+      ctx.beginPath(); ctx.moveTo(px+14,py+60); ctx.quadraticCurveTo(px+40,py+34,px+66,py+60); ctx.stroke();
+    }
+    if(t==="#"){
+      ctx.fillStyle="#7b766c"; ctx.fillRect(px+8,py+22,TILE-16,44);
+      ctx.fillStyle="#8d877b"; ctx.fillRect(px+8,py+14,20,14); ctx.fillRect(px+38,py+10,22,18); ctx.fillRect(px+60,py+16,12,12);
+      ctx.strokeStyle="rgba(40,38,34,.6)"; ctx.lineWidth=2;
+      ctx.strokeRect(px+8,py+22,TILE-16,44);
+      ctx.beginPath(); ctx.moveTo(px+8,py+44); ctx.lineTo(px+TILE-8,py+44);
+      ctx.moveTo(px+30,py+22); ctx.lineTo(px+30,py+44); ctx.moveTo(px+52,py+44); ctx.lineTo(px+52,py+66); ctx.stroke();
+      ctx.strokeStyle="#3a7d3c"; ctx.lineWidth=3; // ivy
+      ctx.beginPath(); ctx.moveTo(px+14,py+66); ctx.quadraticCurveTo(px+22,py+44,px+16,py+26); ctx.stroke();
+    }
+    if(t==="T"){
+      ctx.fillStyle="#9a9284"; ctx.fillRect(px+10,py+18,TILE-20,52);
+      ctx.fillStyle="#aaa292";
+      for(let i=0;i<4;i++)ctx.fillRect(px+10+i*16,py+8,10,14);
+      ctx.fillStyle="#4a3d2c"; ctx.fillRect(px+32,py+42,16,28);       // gate
+      ctx.fillStyle="#2b2b33"; ctx.fillRect(px+24,py+28,9,13); ctx.fillRect(px+48,py+28,9,13); // slits
+      ctx.strokeStyle="rgba(50,46,40,.55)"; ctx.lineWidth=2; ctx.strokeRect(px+10,py+18,TILE-20,52);
+      // Banner of the Vale over the gate.
+      ctx.strokeStyle="#3a2c18"; ctx.lineWidth=3;
+      ctx.beginPath(); ctx.moveTo(px+40,py+8); ctx.lineTo(px+40,py-2); ctx.stroke();
+      ctx.fillStyle="#2f6fd0";
+      ctx.beginPath(); ctx.moveTo(px+40,py-2); ctx.lineTo(px+60,py+3); ctx.lineTo(px+40,py+9); ctx.closePath(); ctx.fill();
+      ctx.fillStyle="#e8b64c"; ctx.beginPath(); ctx.arc(px+46,py+3.5,2.6,0,7); ctx.fill();
+    }
+    ctx.strokeStyle="rgba(20,30,15,.28)"; ctx.lineWidth=1;
+    ctx.strokeRect(px+0.5,py+0.5,TILE-1,TILE-1);
+  }
+}
+// Defence pips in the corner of sheltering ground.
+function drawTerrainBadges(){
+  ctx.font="bold 13px Georgia"; ctx.textAlign="left";
+  for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){
+    const d=terrainAt(x,y).def;
+    if(!d)continue;
+    const px=x*TILE, py=y*TILE;
+    ctx.fillStyle="rgba(15,12,22,.72)";
+    ctx.beginPath(); ctx.roundRect(px+4,py+TILE-21,30,17,5); ctx.fill();
+    ctx.fillStyle="#ffd34d"; ctx.fillText("⛨+"+d,px+8,py+TILE-8);
+  }
+}
+// ---------- drawing: units ----------
+// Every class has its own silhouette: shield and blade, lance and horse,
+// bow, ember staff, dawn staff — and for the Hollow host, horned helms,
+// a maul, twin fangs and the crowned King.
+function drawUnit(u,now){
+  const c=CLASSES[u.cls];
+  const cx=u.px+TILE/2, base=u.py+TILE-9;
+  const bob=u.acted?0:Math.sin(now/420+u.id*1.7)*1.6;
+  const foe=u.side==="enemy", dir=foe?-1:1;
+  ctx.save();
+  if(u.acted&&u.side==="player")ctx.globalAlpha=0.55;
+  // Ground shadow + side ring.
+  ctx.fillStyle="rgba(0,0,0,.32)";
+  ctx.beginPath(); ctx.ellipse(cx,base+3,24,7,0,0,7); ctx.fill();
+  ctx.strokeStyle=foe?"rgba(255,80,80,.85)":"rgba(90,170,255,.9)";
+  ctx.lineWidth=3;
+  ctx.beginPath(); ctx.ellipse(cx,base+3,25,8,0,0,7); ctx.stroke();
+  const hipY=base-24+bob, shoulderY=base-44+bob, headY=base-54+bob;
+  const flash=now-u.flash<180;
+  const cloak=flash?"#ffffff":c.cloak, trim=flash?"#ffffff":c.trim;
+  if(u.cls==="lancer"||u.cls==="stalker"){
+    // Horse body, neck and head; rider above.
+    ctx.fillStyle=flash?"#fff":(u.cls==="lancer"?"#8a5f3d":"#3d3d4a");
+    ctx.beginPath(); ctx.ellipse(cx,base-20+bob,26,13,0,0,7); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(cx+dir*16,base-26+bob); ctx.lineTo(cx+dir*30,base-42+bob);
+    ctx.lineTo(cx+dir*38,base-36+bob); ctx.lineTo(cx+dir*24,base-18+bob);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle=flash?"#fff":"#2c1e12"; ctx.lineWidth=4; ctx.lineCap="round";
+    for(const lx of [-17,-7,9,19]){
+      ctx.beginPath(); ctx.moveTo(cx+lx,base-12+bob); ctx.lineTo(cx+lx+(lx>0?3:-3),base+2); ctx.stroke();
+    }
+    ctx.strokeStyle=flash?"#fff":(u.cls==="lancer"?"#5a3d22":"#1c1c26"); ctx.lineWidth=5;
+    ctx.beginPath(); ctx.moveTo(cx-dir*24,base-26+bob);
+    ctx.quadraticCurveTo(cx-dir*34,base-14+bob,cx-dir*30,base-2); ctx.stroke(); // tail
+  }
+  // Cloak / robe: a broad trapezoid with a trim hem.
+  const robeW=u.cls==="brute"||u.cls==="warlord"?24:18;
+  ctx.fillStyle=cloak;
+  ctx.beginPath();
+  ctx.moveTo(cx-robeW,base+bob*0.4); ctx.lineTo(cx-11,shoulderY);
+  ctx.lineTo(cx+11,shoulderY); ctx.lineTo(cx+robeW,base+bob*0.4);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle=trim; ctx.fillRect(cx-robeW+2,base-6+bob*0.4,robeW*2-4,4);
+  ctx.strokeStyle="rgba(0,0,0,.45)"; ctx.lineWidth=2;
+  ctx.beginPath(); ctx.moveTo(cx,shoulderY+4); ctx.lineTo(cx,base-6+bob*0.4); ctx.stroke();
+  // Head.
+  ctx.fillStyle=flash?"#fff":(foe?"#cbb9a0":"#f0c8a0");
+  ctx.beginPath(); ctx.arc(cx,headY,10,0,7); ctx.fill();
+  if(foe){
+    // Horned helm for the Hollow host; a crown for the King.
+    ctx.fillStyle=flash?"#fff":"#3a3a44";
+    ctx.beginPath(); ctx.arc(cx,headY-2,10.5,Math.PI,0); ctx.fill();
+    ctx.strokeStyle=flash?"#fff":"#d8d2c4"; ctx.lineWidth=3.5; ctx.lineCap="round";
+    ctx.beginPath(); ctx.moveTo(cx-9,headY-6); ctx.quadraticCurveTo(cx-17,headY-13,cx-15,headY-20); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx+9,headY-6); ctx.quadraticCurveTo(cx+17,headY-13,cx+15,headY-20); ctx.stroke();
+    ctx.fillStyle="#ff4d4d";
+    ctx.beginPath(); ctx.arc(cx-3.5,headY+1,1.8,0,7); ctx.arc(cx+3.5,headY+1,1.8,0,7); ctx.fill();
+    if(u.cls==="warlord"){
+      ctx.fillStyle=flash?"#fff":"#e8b64c";
+      ctx.beginPath();
+      ctx.moveTo(cx-11,headY-9); ctx.lineTo(cx-11,headY-19); ctx.lineTo(cx-5,headY-12);
+      ctx.lineTo(cx,headY-21); ctx.lineTo(cx+5,headY-12); ctx.lineTo(cx+11,headY-19);
+      ctx.lineTo(cx+11,headY-9); ctx.closePath(); ctx.fill();
+    }
+  }else{
+    ctx.fillStyle=flash?"#fff":cloak; // hood / helm in class colour
+    ctx.beginPath(); ctx.arc(cx,headY-2,10.5,Math.PI*0.95,Math.PI*2.05); ctx.fill();
+    ctx.fillStyle="#2b2118";
+    ctx.beginPath(); ctx.arc(cx-3.5,headY+1,1.7,0,7); ctx.arc(cx+3.5,headY+1,1.7,0,7); ctx.fill();
+  }
+  // Weapons, drawn per class.
+  ctx.lineCap="round";
+  const handX=cx+dir*15, handY=shoulderY+12;
+  if(u.cls==="warden"||u.cls==="husk"){
+    ctx.strokeStyle=flash?"#fff":"#dfe6ee"; ctx.lineWidth=4;
+    ctx.beginPath(); ctx.moveTo(handX,handY); ctx.lineTo(handX+dir*13,handY-24); ctx.stroke();
+    ctx.strokeStyle=flash?"#fff":"#8a6420"; ctx.lineWidth=3;
+    ctx.beginPath(); ctx.moveTo(handX-dir*5,handY-3); ctx.lineTo(handX+dir*5,handY+3); ctx.stroke();
+    // Kite shield on the other arm.
+    ctx.fillStyle=flash?"#fff":(foe?"#5e3a2c":"#2f6fd0");
+    ctx.beginPath();
+    ctx.moveTo(cx-dir*20,shoulderY+4); ctx.lineTo(cx-dir*7,shoulderY+4);
+    ctx.lineTo(cx-dir*8,shoulderY+26); ctx.lineTo(cx-dir*14,shoulderY+36);
+    ctx.lineTo(cx-dir*19,shoulderY+26); ctx.closePath(); ctx.fill();
+    ctx.fillStyle=trim; ctx.beginPath(); ctx.arc(cx-dir*13.5,shoulderY+17,4,0,7); ctx.fill();
+  }else if(u.cls==="lancer"){
+    ctx.strokeStyle=flash?"#fff":"#c9a86a"; ctx.lineWidth=4;
+    ctx.beginPath(); ctx.moveTo(handX-dir*16,handY+8); ctx.lineTo(handX+dir*30,handY-16); ctx.stroke();
+    ctx.fillStyle=flash?"#fff":"#dfe6ee";
+    ctx.beginPath(); ctx.moveTo(handX+dir*30,handY-16); ctx.lineTo(handX+dir*20,handY-17);
+    ctx.lineTo(handX+dir*24,handY-9); ctx.closePath(); ctx.fill();
+    ctx.fillStyle=flash?"#fff":"#1f9e8f"; // pennant
+    ctx.beginPath(); ctx.moveTo(handX+dir*22,handY-13); ctx.lineTo(handX+dir*8,handY-9);
+    ctx.lineTo(handX+dir*21,handY-6); ctx.closePath(); ctx.fill();
+  }else if(u.cls==="longbow"){
+    ctx.strokeStyle=flash?"#fff":"#7a5230"; ctx.lineWidth=4;
+    ctx.beginPath(); ctx.arc(handX+dir*4,handY-8,21,-1.15,1.15,dir<0); ctx.stroke();
+    ctx.strokeStyle="rgba(240,240,230,.9)"; ctx.lineWidth=1.6;
+    const a1=-1.15,a2=1.15;
+    ctx.beginPath();
+    ctx.moveTo(handX+dir*4+Math.cos(dir<0?Math.PI-a1:a1)*21,handY-8+Math.sin(a1)*21);
+    ctx.lineTo(handX+dir*4+Math.cos(dir<0?Math.PI-a2:a2)*21,handY-8+Math.sin(a2)*21);
+    ctx.stroke();
+    ctx.strokeStyle=flash?"#fff":"#d8c9a8"; ctx.lineWidth=2.5;
+    ctx.beginPath(); ctx.moveTo(handX-dir*8,handY-8); ctx.lineTo(handX+dir*22,handY-8); ctx.stroke();
+  }else if(u.cls==="mage"||u.cls==="hexer"||u.cls==="mender"){
+    ctx.strokeStyle=flash?"#fff":"#6e5133"; ctx.lineWidth=4;
+    ctx.beginPath(); ctx.moveTo(handX,base-4); ctx.lineTo(handX+dir*5,headY-22); ctx.stroke();
+    const orb=u.cls==="mender"?"#ffd34d":u.cls==="mage"?"#ff8a3c":"#c77dff";
+    const pulse=6+Math.sin(now/240+u.id)*1.6;
+    const grad=ctx.createRadialGradient(handX+dir*5,headY-26,1,handX+dir*5,headY-26,pulse+7);
+    grad.addColorStop(0,"#ffffff"); grad.addColorStop(0.4,orb); grad.addColorStop(1,"rgba(0,0,0,0)");
+    ctx.fillStyle=grad;
+    ctx.beginPath(); ctx.arc(handX+dir*5,headY-26,pulse+7,0,7); ctx.fill();
+  }else if(u.cls==="brute"){
+    ctx.strokeStyle=flash?"#fff":"#6e5133"; ctx.lineWidth=5;
+    ctx.beginPath(); ctx.moveTo(handX,handY+6); ctx.lineTo(handX+dir*17,handY-20); ctx.stroke();
+    ctx.fillStyle=flash?"#fff":"#55555f";
+    ctx.save(); ctx.translate(handX+dir*19,handY-24); ctx.rotate(dir*0.5);
+    ctx.fillRect(-13,-9,26,18); ctx.restore();
+  }else if(u.cls==="stalker"){
+    ctx.strokeStyle=flash?"#fff":"#dfe6ee"; ctx.lineWidth=3.5;
+    ctx.beginPath(); ctx.moveTo(handX,handY); ctx.lineTo(handX+dir*15,handY-13); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx-dir*14,handY+4); ctx.lineTo(cx-dir*26,handY-8); ctx.stroke();
+  }else if(u.cls==="warlord"){
+    ctx.strokeStyle=flash?"#fff":"#2b2b33"; ctx.lineWidth=6;
+    ctx.beginPath(); ctx.moveTo(handX,handY+4); ctx.lineTo(handX+dir*16,handY-28); ctx.stroke();
+    ctx.strokeStyle=flash?"#fff":"#e8b64c"; ctx.lineWidth=2.5;
+    ctx.beginPath(); ctx.moveTo(handX+dir*2,handY); ctx.lineTo(handX+dir*16,handY-28); ctx.stroke();
+    ctx.fillStyle=flash?"#fff":"#1c1c26"; // tattered cape
+    ctx.beginPath(); ctx.moveTo(cx-dir*12,shoulderY); ctx.lineTo(cx-dir*30,base-4);
+    ctx.lineTo(cx-dir*18,base-12); ctx.lineTo(cx-dir*10,base-2); ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+  // Name plate + health bar (always full opacity).
+  ctx.font="bold 12.5px Georgia"; ctx.textAlign="center";
+  const label=u.name+(c.boss?" ♛":"");
+  const w=ctx.measureText(label).width+12;
+  const lx=Math.min(Math.max(cx,w/2+2),960-w/2-2); // keep plates on the board
+  ctx.fillStyle="rgba(13,10,20,.78)";
+  ctx.beginPath(); ctx.roundRect(lx-w/2,u.py+2,w,17,5); ctx.fill();
+  ctx.fillStyle=foe?"#ffb4a2":"#cfe6ff"; ctx.fillText(label,lx,u.py+14.5);
+  const bw=52, frac=Math.max(0,u.hp/u.maxHp);
+  ctx.fillStyle="rgba(0,0,0,.65)"; ctx.fillRect(cx-bw/2-1,u.py+TILE-8,bw+2,7);
+  ctx.fillStyle=frac>0.5?"#62d98c":frac>0.25?"#e8b64c":"#ff5d5d";
+  ctx.fillRect(cx-bw/2,u.py+TILE-7,bw*frac,5);
+  ctx.font="bold 11px Georgia"; ctx.fillStyle="#fff";
+  ctx.fillText(u.hp+"/"+u.maxHp,cx,u.py+TILE-11);
+  if(u.acted&&u.side==="player"){
+    ctx.font="bold 13px Georgia"; ctx.fillStyle="#b9a888";
+    ctx.fillText("✓ done",cx,u.py+32);
+  }
+}
+// ---------- drawing: highlights, overlays, frame ----------
+function tileOverlay(x,y,fill,stroke){
+  ctx.fillStyle=fill; ctx.fillRect(x*TILE+2,y*TILE+2,TILE-4,TILE-4);
+  if(stroke){ctx.strokeStyle=stroke; ctx.lineWidth=2.5;
+    ctx.strokeRect(x*TILE+3,y*TILE+3,TILE-6,TILE-6);}
+}
+// Every tile the Hollow host could strike next phase: each foe's full
+// movement reach unioned with its weapon range from every such square.
+function threatTiles(){
+  const out=new Set();
+  for(const foe of living("enemy")){
+    for(const k of reachable(foe).tiles.keys()){
+      const [x,y]=k.split(",").map(Number);
+      for(const t of strikeTiles(foe,x,y))out.add(key(t.x,t.y));
+    }
+  }
+  return out;
+}
+function drawHighlights(now){
+  if(G.showThreat&&G.phase==="player"&&G.mode!=="cover"&&G.mode!=="over"){
+    for(const k of threatTiles()){
+      const [x,y]=k.split(",").map(Number);
+      tileOverlay(x,y,"rgba(255,40,40,.26)");
+    }
+    ctx.font="bold 15px Georgia"; ctx.textAlign="left";
+    ctx.fillStyle="rgba(13,10,20,.8)";
+    ctx.beginPath(); ctx.roundRect(10,10,252,26,7); ctx.fill();
+    ctx.fillStyle="#ff9a9a";
+    ctx.fillText("⚠ Hollow host threat range (D)",20,28);
+  }
+  const u=G.selected;
+  if(u&&u.side==="player"&&!u.acted&&G.phase==="player"&&G.mode==="select"&&!u.moved){
+    // Blue: reachable ground. Red wash beyond it: where strikes could land.
+    const strike=new Set();
+    for(const k of G.reach.tiles.keys()){
+      const [x,y]=k.split(",").map(Number);
+      for(const t of strikeTiles(u,x,y))strike.add(key(t.x,t.y));
+    }
+    for(const k of strike){
+      const [x,y]=k.split(",").map(Number);
+      if(!G.reach.tiles.has(k))tileOverlay(x,y,"rgba(255,70,70,.20)");
+    }
+    for(const k of G.reach.tiles.keys()){
+      const [x,y]=k.split(",").map(Number);
+      tileOverlay(x,y,"rgba(70,150,255,.38)","rgba(160,210,255,.85)");
+    }
+    // Path preview to the cursor tile.
+    if(G.reach.tiles.has(key(G.cursor.x,G.cursor.y))){
+      const path=pathTo(G.reach,u,G.cursor.x,G.cursor.y);
+      ctx.strokeStyle="#ffffff"; ctx.lineWidth=4; ctx.setLineDash([2,9]); ctx.lineCap="round";
+      ctx.beginPath(); ctx.moveTo(u.px+TILE/2,u.py+TILE/2);
+      for(const s of path)ctx.lineTo(s.x*TILE+TILE/2,s.y*TILE+TILE/2);
+      ctx.stroke(); ctx.setLineDash([]);
+    }
+  }
+  if(G.mode==="target"&&u){
+    for(const t of strikeTiles(u,u.x,u.y))tileOverlay(t.x,t.y,"rgba(255,70,70,.22)");
+    for(const v of G.targets){
+      const heal=CLASSES[u.cls].heals;
+      tileOverlay(v.x,v.y,heal?"rgba(90,255,150,.30)":"rgba(255,60,60,.42)",
+                  heal?"#62d98c":"#ff5d5d");
+      // Bouncing marker over each legal target.
+      const bx=v.x*TILE+TILE/2, by=v.y*TILE-6+Math.sin(now/200)*4;
+      ctx.fillStyle=heal?"#62d98c":"#ff5d5d";
+      ctx.beginPath(); ctx.moveTo(bx-9,by-12); ctx.lineTo(bx+9,by-12); ctx.lineTo(bx,by); ctx.closePath(); ctx.fill();
+    }
+  }
+  if(u){
+    const pulse=3+Math.sin(now/180)*1.2;
+    ctx.strokeStyle=G.phase==="enemy"?"#ff5d5d":"#ffd34d"; ctx.lineWidth=pulse;
+    ctx.strokeRect(u.x*TILE+4,u.y*TILE+4,TILE-8,TILE-8);
+  }
+  // Keyboard cursor: corner brackets.
+  const cx=G.cursor.x*TILE, cy=G.cursor.y*TILE, L=18;
+  ctx.strokeStyle="#ffffff"; ctx.lineWidth=3.5; ctx.lineCap="round";
+  for(const [ox,oy,sx,sy] of [[4,4,1,1],[TILE-4,4,-1,1],[4,TILE-4,1,-1],[TILE-4,TILE-4,-1,-1]]){
+    ctx.beginPath();
+    ctx.moveTo(cx+ox+sx*L,cy+oy); ctx.lineTo(cx+ox,cy+oy); ctx.lineTo(cx+ox,cy+oy+sy*L);
+    ctx.stroke();
+  }
+}
+function drawEffects(now){
+  G.particles=G.particles.filter(p=>p.life>0);
+  for(const p of G.particles){
+    p.x+=p.vx; p.y+=p.vy; p.vy+=0.05; p.life-=0.022;
+    ctx.globalAlpha=Math.max(0,p.life); ctx.fillStyle=p.colour;
+    ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,7); ctx.fill();
+  }
+  ctx.globalAlpha=1;
+  G.floaters=G.floaters.filter(f=>now-f.born<1300);
+  ctx.textAlign="center";
+  for(const f of G.floaters){
+    const t=(now-f.born)/1300;
+    ctx.globalAlpha=1-t*t;
+    ctx.font=`bold ${f.big?34:25}px Georgia`;
+    ctx.lineWidth=5; ctx.strokeStyle="rgba(0,0,0,.75)";
+    const y=f.y-t*52;
+    ctx.strokeText(f.text,f.x,y); ctx.fillStyle=f.colour; ctx.fillText(f.text,f.x,y);
+  }
+  ctx.globalAlpha=1;
+}
+function drawBanner(now){
+  if(!G.banner||now>G.banner.until)return;
+  const remain=(G.banner.until-now)/1500;
+  const a=Math.min(1,remain*3,(1-remain)*6+0.2);
+  ctx.save(); ctx.globalAlpha=Math.max(0,Math.min(1,a));
+  ctx.fillStyle="rgba(13,10,20,.82)"; ctx.fillRect(0,262,960,116);
+  ctx.fillStyle=G.banner.colour; ctx.fillRect(0,262,960,3); ctx.fillRect(0,375,960,3);
+  ctx.textAlign="center";
+  ctx.font="bold 54px Georgia"; ctx.fillStyle=G.banner.colour;
+  ctx.fillText(G.banner.text,480,322);
+  ctx.font="italic 21px Georgia"; ctx.fillStyle="#f3e9d2";
+  ctx.fillText(G.banner.sub,480,356);
+  ctx.restore();
+}
+function panelBox(x,y,w,h){
+  ctx.fillStyle="rgba(20,15,32,.93)";
+  ctx.beginPath(); ctx.roundRect(x,y,w,h,18); ctx.fill();
+  ctx.strokeStyle="#e8b64c"; ctx.lineWidth=2.5; ctx.stroke();
+  ctx.strokeStyle="rgba(232,182,76,.4)"; ctx.lineWidth=1;
+  ctx.beginPath(); ctx.roundRect(x+7,y+7,w-14,h-14,13); ctx.stroke();
+}
+function drawCover(now){
+  ctx.fillStyle="rgba(10,7,18,.45)"; ctx.fillRect(0,0,960,640);
+  panelBox(150,86,660,468);
+  ctx.textAlign="center";
+  ctx.fillStyle="#e8b64c"; ctx.font="bold 62px Georgia";
+  ctx.fillText("EMBERFALL VALE",480,176);
+  ctx.font="italic 23px Georgia"; ctx.fillStyle="#b9a888";
+  ctx.fillText("— Banner of the Hollow King —",480,214);
+  // Crossed banner motif.
+  ctx.strokeStyle="#e8b64c"; ctx.lineWidth=3;
+  ctx.beginPath(); ctx.moveTo(330,244); ctx.lineTo(630,244); ctx.stroke();
+  ctx.fillStyle="#2f6fd0";
+  ctx.beginPath(); ctx.moveTo(452,232); ctx.lineTo(508,232); ctx.lineTo(480,262); ctx.closePath(); ctx.fill();
+  ctx.fillStyle="#ffd34d"; ctx.beginPath(); ctx.arc(480,242,6,0,7); ctx.fill();
+  ctx.fillStyle="#f3e9d2"; ctx.font="20px Georgia";
+  const lines=[
+    "The Hollow King has raised his dead across the river.",
+    "Lead five heroes of the Vale company — Warden, Lancer,",
+    "Longbow, Embermage and Mender — over two narrow bridges,",
+    "use forest, hill and fort as weapons, and break his host.",
+  ];
+  lines.forEach((s,i)=>ctx.fillText(s,480,302+i*30));
+  ctx.font="17px Georgia"; ctx.fillStyle="#b9a888";
+  ctx.fillText("Click a hero → blue tiles move → red foes strike.  The panel previews every blow.",480,446);
+  ctx.fillText("Keyboard: arrows + Enter · Tab next hero · E end turn · H help",480,474);
+  const pulse=0.72+Math.sin(now/320)*0.28;
+  ctx.globalAlpha=pulse; ctx.fillStyle="#ffd34d"; ctx.font="bold 27px Georgia";
+  ctx.fillText("— Click or press Enter to take the field —",480,524);
+  ctx.globalAlpha=1;
+}
+function drawHelp(){
+  ctx.fillStyle="rgba(10,7,18,.55)"; ctx.fillRect(0,0,960,640);
+  panelBox(190,70,580,500);
+  ctx.textAlign="left"; ctx.fillStyle="#e8b64c"; ctx.font="bold 34px Georgia";
+  ctx.fillText("How to command",240,128);
+  ctx.font="19px Georgia"; ctx.fillStyle="#f3e9d2";
+  const rows=[
+    ["Select hero","Click, or Tab to cycle ready heroes"],
+    ["Move","Click a blue tile (forest & hills cost 2)"],
+    ["Strike / mend","Click a red foe (or green ally for Odal)"],
+    ["Preview","Hover a target: damage, hit %, counter"],
+    ["Wait","Click the hero again, or the Wait button"],
+    ["End turn","E or the End Turn button"],
+    ["Terrain","Forest +2 def · Hill +1 def, +1 bow range"],
+    ["","Fort +3 def, mends 4 HP at dawn"],
+    ["","River & ruined walls cannot be crossed"],
+    ["Victory","Fell Malachar or rout the whole host"],
+    ["Defeat","Lose all five heroes of the company"],
+  ];
+  rows.forEach((r,i)=>{
+    ctx.fillStyle="#ffd34d"; ctx.fillText(r[0],240,172+i*34);
+    ctx.fillStyle="#f3e9d2"; ctx.fillText(r[1],392,172+i*34);
+  });
+  ctx.textAlign="center"; ctx.fillStyle="#b9a888"; ctx.font="italic 18px Georgia";
+  ctx.fillText("Press H or Esc to return to the field",480,548);
+}
+function drawEnd(now){
+  const won=G.winner==="player";
+  ctx.fillStyle=won?"rgba(30,22,6,.5)":"rgba(24,6,10,.58)"; ctx.fillRect(0,0,960,640);
+  panelBox(210,110,540,420);
+  ctx.textAlign="center";
+  ctx.font="bold 66px Georgia"; ctx.fillStyle=won?"#ffd34d":"#ff5d5d";
+  ctx.fillText(won?"VICTORY":"DEFEAT",480,208);
+  ctx.font="italic 21px Georgia"; ctx.fillStyle="#f3e9d2";
+  ctx.fillText(won?"Malachar is broken. Emberfall Vale is free."
+                  :"The company has fallen. The vale goes dark.",480,248);
+  ctx.strokeStyle="#e8b64c"; ctx.lineWidth=2;
+  ctx.beginPath(); ctx.moveTo(320,276); ctx.lineTo(640,276); ctx.stroke();
+  const survivors=living("player").map(u=>u.name).join(", ")||"none";
+  ctx.font="20px Georgia"; ctx.fillStyle="#f3e9d2";
+  const rows=[
+    `Turns fought:  ${G.turn}`,
+    `Foes felled:  ${G.stats.kills} of 7`,
+    `Damage dealt:  ${G.stats.dealt}      Damage taken:  ${G.stats.taken}`,
+    `Wounds mended:  ${G.stats.healed} HP`,
+    `Heroes standing:  ${survivors}`,
+  ];
+  rows.forEach((s,i)=>ctx.fillText(s,480,322+i*36));
+  const pulse=0.72+Math.sin(now/320)*0.28;
+  ctx.globalAlpha=pulse; ctx.fillStyle="#ffd34d"; ctx.font="bold 24px Georgia";
+  ctx.fillText("— Click or press R to fight again —",480,512);
+  ctx.globalAlpha=1;
+}
+function frame(now){
+  ctx.save();
+  if(G.shake>0.3){
+    ctx.translate((rng()-0.5)*G.shake,(rng()-0.5)*G.shake);
+    G.shake*=0.82;
+  }
+  drawTerrain(now);
+  drawHighlights(now);
+  // Units back-to-front so lower rows overlap correctly.
+  const sorted=[...G.units].filter(u=>u.alive).sort((a,b)=>a.py-b.py);
+  for(const u of sorted)drawUnit(u,now);
+  drawTerrainBadges();
+  drawEffects(now);
+  ctx.restore();
+  drawBanner(now);
+  if(G.mode==="cover")drawCover(now);
+  else if(G.mode==="help")drawHelp();
+  else if(G.mode==="over")drawEnd(now);
+  requestAnimationFrame(frame);
+}
+// ---------- side panel ----------
+const $=id=>document.getElementById(id);
+function syncPanel(){
+  $("turnNo").textContent=G.turn;
+  $("seedNo").textContent=SEED;
+  $("aliveP").textContent=living("player").length;
+  $("aliveE").textContent=living("enemy").length;
+  const pill=$("phasePill");
+  pill.textContent=G.mode==="over"?(G.winner==="player"?"Victory":"Defeat")
+    :G.phase==="player"?"Your phase":"Hollow host phase";
+  pill.className="pill "+(G.phase==="player"?"player":"enemy");
+  // Selected-unit card (falls back to the unit under the cursor).
+  const u=G.selected||unitAt(G.cursor.x,G.cursor.y);
+  const card=$("card");
+  if(u){
+    const c=CLASSES[u.cls], ground=terrainAt(u.x,u.y);
+    const range=c.minR===c.maxR?c.minR:c.minR+"–"+c.maxR;
+    card.innerHTML=
+      `<div class="name">${u.name}${c.boss?" ♛":""}</div>`+
+      `<div class="cls">${u.side==="player"?"Vale company":"Hollow host"} · ${c.label} · ${c.weapon}</div>`+
+      `<div class="hpbar${u.side==="enemy"?" foe":""}"><i style="width:${Math.max(0,u.hp/u.maxHp*100)}%"></i></div>`+
+      `<div class="stats">`+
+      `<span>HP <b>${u.hp}/${u.maxHp}</b></span><span>Move <b>${c.move}</b></span>`+
+      `<span>Attack <b>${c.atk}</b></span><span>Defence <b>${c.def}${ground.def?" +"+ground.def:""}</b></span>`+
+      `<span>Range <b>${range}</b></span><span>Ground <b>${ground.name}</b></span>`+
+      `</div><div class="cls" style="margin-top:6px">${c.blurb}</div>`;
+  }else{
+    const ground=terrainAt(G.cursor.x,G.cursor.y);
+    card.innerHTML=`<div class="name">${ground.name}</div>`+
+      `<div class="cls">${ground.cost===Infinity?"Impassable ground.":
+        "Move cost "+ground.cost+(ground.def?", grants +"+ground.def+" defence.":".")}</div>`+
+      `<div>Select a hero of the Vale company to command them.</div>`;
+  }
+  renderPreview();
+  // Turn order: your company first in the player phase, then the host;
+  // the acting unit glows, spent units dim, the fallen are struck out.
+  const ordered=[...G.units].sort((a,b)=>{
+    const sideRank=s=>G.phase==="player"?(s==="player"?0:1):(s==="enemy"?0:1);
+    return sideRank(a.side)-sideRank(b.side)||a.id-b.id;
+  });
+  $("order").innerHTML=ordered.map(v=>{
+    const c=CLASSES[v.cls];
+    const cls=!v.alive?"dead":v===G.selected?"active":v.acted?"done":"";
+    const state=!v.alive?"fallen":v===G.selected?"acting":v.acted?"done":"ready";
+    return `<li class="${cls}"><span class="dot" style="background:${c.cloak}"></span>`+
+      `${v.name} <span style="color:var(--dim)">${c.label}</span>`+
+      `<span class="hp">${v.alive?v.hp+"/"+v.maxHp+" · ":""}${state}</span></li>`;
+  }).join("");
+  $("endTurn").disabled=!(G.phase==="player"&&G.mode!=="anim"&&G.mode!=="over"&&G.mode!=="cover");
+  $("waitBtn").disabled=!(G.selected&&G.selected.side==="player"&&!G.selected.acted&&G.phase==="player");
+}
+function renderPreview(){
+  const box=$("preview"), u=G.selected, v=G.hoverTarget;
+  if(!u||!v||G.mode!=="target"){box.style.display="none";return;}
+  box.style.display="block";
+  if(CLASSES[u.cls].heals){
+    const healed=Math.min(10,v.maxHp-v.hp);
+    box.innerHTML=`<div class="vs">✚ ${u.name} mends ${v.name}</div>`+
+      `<table><tr><td>Restores</td><td>+${healed} HP</td></tr>`+
+      `<tr><td>${v.name} after</td><td>${v.hp+healed}/${v.maxHp} HP</td></tr></table>`;
+    return;
+  }
+  const f=forecast(u,v);
+  box.innerHTML=`<div class="vs">⚔ ${u.name} → ${v.name}</div><table>`+
+    `<tr><td>Damage</td><td>${f.dmg}${f.lethal?" — lethal!":""}</td></tr>`+
+    `<tr><td>Hit chance</td><td>${f.hit}%</td></tr>`+
+    `<tr><td>Critical (×1.5)</td><td>${f.crit}%</td></tr>`+
+    (f.counter
+      ? `<tr><td>Counterattack</td><td>${f.counter.dmg} dmg · ${f.counter.hit}%</td></tr>`
+      : `<tr><td>Counterattack</td><td>none — out of reach</td></tr>`)+
+    `<tr><td>${v.name} HP</td><td>${v.hp} → ${Math.max(0,v.hp-f.dmg)}</td></tr></table>`;
+}
+
+// ---------- input ----------
+function tileFromEvent(e){
+  const r=cv.getBoundingClientRect();
+  const x=Math.floor((e.clientX-r.left)/r.width*COLS);
+  const y=Math.floor((e.clientY-r.top)/r.height*ROWS);
+  return inBoard(x,y)?{x,y}:null;
+}
+cv.addEventListener("click",e=>{
+  const t=tileFromEvent(e); if(!t)return;
+  G.cursor=t; confirmTile(t.x,t.y); syncPanel();
+});
+cv.addEventListener("mousemove",e=>{
+  const t=tileFromEvent(e); if(!t)return;
+  if(t.x!==G.cursor.x||t.y!==G.cursor.y){G.cursor=t; syncPanel();}
+  if(G.mode==="target"){
+    const v=G.targets.find(v=>v.x===t.x&&v.y===t.y)||null;
+    if(v!==G.hoverTarget){G.hoverTarget=v; renderPreview();}
+  }
+});
+$("endTurn").addEventListener("click",endPlayerTurn);
+$("waitBtn").addEventListener("click",()=>{
+  if(G.selected&&G.selected.side==="player"&&!G.selected.acted)finishUnit(G.selected);
+});
+$("restartBtn").addEventListener("click",()=>{if(G.mode!=="anim")restart();});
+document.addEventListener("keydown",e=>{
+  const k=e.key.toLowerCase();
+  if(k==="h"){ if(G.mode==="help")G.mode=G.phase==="player"?"select":"enemy";
+               else if(G.mode!=="cover"&&G.mode!=="over")G.mode="help"; syncPanel(); return; }
+  if(G.mode==="help"){ if(k==="escape")G.mode="select"; syncPanel(); return; }
+  if(k==="r"&&G.mode!=="anim"){restart();return;}
+  if(G.mode==="cover"){ if(k==="enter"||k===" ")startBattle(); return; }
+  if(G.mode==="over"){ if(k==="enter")restart(); return; }
+  const moves={arrowleft:[-1,0],a:[-1,0],arrowright:[1,0],d:[1,0],
+               arrowup:[0,-1],w:[0,-1],arrowdown:[0,1],s:[0,1]};
+  if(moves[k]){
+    e.preventDefault();
+    G.cursor.x=Math.max(0,Math.min(COLS-1,G.cursor.x+moves[k][0]));
+    G.cursor.y=Math.max(0,Math.min(ROWS-1,G.cursor.y+moves[k][1]));
+    if(G.mode==="target"){
+      G.hoverTarget=G.targets.find(v=>v.x===G.cursor.x&&v.y===G.cursor.y)||null;
+    }
+    syncPanel(); return;
+  }
+  if(k==="tab"){e.preventDefault(); if(G.phase==="player")cycleUnit(); return;}
+  if(k==="enter"||k===" "){e.preventDefault(); confirmTile(G.cursor.x,G.cursor.y); return;}
+  if(k==="e"){endPlayerTurn(); return;}
+  if(k==="m"){muted=!muted; logMsg(muted?"Sound off.":"Sound on.",""); return;}
+  if(k==="d"){G.showThreat=!G.showThreat;
+    logMsg(G.showThreat?"Threat range shown — red ground is death next phase."
+                        :"Threat range hidden.",""); return;}
+  if(k==="escape"){
+    if(G.mode==="target"&&G.selected){G.mode="select";G.targets=[];G.hoverTarget=null;}
+    else G.selected=null;
+    syncPanel();
+  }
+});
+
+// ---------- deterministic screenshot staging ----------
+// ?shot=cover|battle|enemy|victory&seed=7 composes a frozen scene that
+// shows the grid, terrain, ranges, turn order and panels at a glance.
+function stageShot(name){
+  G.frozen=true;
+  const byName=n=>G.units.find(u=>u.name===n);
+  const place=(u,x,y,hp)=>{u.x=x;u.y=y;u.px=x*TILE;u.py=y*TILE;if(hp)u.hp=hp;};
+  if(name==="cover"){
+    G.mode="cover"; G.turn=1; G.phase="player";
+    G.cursor={x:1,y:3}; G.selected=null;
+    logMsg("The Hollow host holds the far bank.","gold");
+  }else if(name==="battle"){
+    // Mid-battle: Wren on the hill has moved into bow range of a husk,
+    // the damage preview is open, Branna holds the bridge.
+    G.mode="target"; G.phase="player"; G.turn=3;
+    place(byName("Ser Branna"),5,2,24);
+    place(byName("Tomas Vale"),4,4,26);
+    place(byName("Wren Hallow"),4,3,20);
+    place(byName("Ilya Ember"),3,5,17);
+    place(byName("Sister Odal"),3,4,21);
+    place(G.units[5],7,3,14);            // husk in Wren's sights
+    place(G.units[6],8,5,20);
+    place(G.units[7],7,4,12);            // stalker wounded
+    place(G.units[8],9,3,36);
+    place(G.units[9],10,1,17);
+    place(G.units[10],9,6,18);
+    place(byName("Malachar"),11,4,40);
+    byName("Ser Branna").acted=true;
+    const wren=byName("Wren Hallow");
+    wren.moved=true; G.selected=wren; G.cursor={x:7,y:3};
+    G.reach=reachable(wren);
+    G.targets=targetsFrom(wren,wren.x,wren.y);
+    G.hoverTarget=G.units[5];
+    G.stats={dealt:38,taken:17,kills:0,healed:6};
+    logMsg("Ser Branna holds the bridge against the host.","good");
+    logMsg("Tomas Vale rides to the riverbank.","");
+    logMsg("Wren Hallow draws her bow from the hill…","gold");
+  }else if(name==="enemy"){
+    // The Hollow host strikes back: a stalker lunges at Ilya.
+    G.mode="enemy"; G.phase="enemy"; G.turn=4;
+    place(byName("Ser Branna"),6,2,19);
+    place(byName("Tomas Vale"),6,4,21);
+    place(byName("Wren Hallow"),4,3,20);
+    place(byName("Ilya Ember"),5,5,11);
+    place(byName("Sister Odal"),4,4,21);
+    place(G.units[5],7,3,8);
+    place(G.units[6],8,5,20);
+    place(G.units[7],6,5,12);            // stalker beside Ilya
+    place(G.units[8],8,3,29);
+    place(G.units[9],9,2,17);
+    place(G.units[10],9,6,18);
+    place(byName("Malachar"),10,4,40);
+    for(const u of living("player"))u.acted=true;
+    const stalker=G.units[7];
+    G.selected=stalker; G.cursor={x:stalker.x,y:stalker.y};
+    addFloater(byName("Ilya Ember"),"-8","#ffffff");
+    addFloater(byName("Ser Branna"),"MISS","#b9a888");
+    showBanner("HOLLOW HOST","The dead take their turn.","#ff5d5d");
+    G.banner.until=performance.now()+1e9;
+    logMsg("— The Hollow host moves —","bad");
+    logMsg("Stalker hits Ilya Ember for 8.","bad");
+    logMsg("Husk strikes at Ser Branna — and misses!","");
+  }else if(name==="victory"){
+    G.mode="over"; G.winner="player"; G.phase="player"; G.turn=9;
+    place(byName("Ser Branna"),9,4,14);
+    place(byName("Tomas Vale"),8,5,9);
+    place(byName("Wren Hallow"),7,3,20);
+    place(byName("Ilya Ember"),7,5,6);
+    place(byName("Sister Odal"),8,4,17);
+    for(const u of living("enemy")){u.alive=false;u.hp=0;}
+    G.selected=null; G.cursor={x:9,y:4};
+    G.stats={dealt:164,taken:71,kills:7,healed:34};
+    logMsg("Malachar has fallen!","gold");
+    logMsg("Victory! The banner of Emberfall still flies.","gold");
+  }
+  syncPanel();
+}
+
+// ---------- boot ----------
+G.units=freshArmies();
+if(SHOT)stageShot(SHOT);
+else{
+  G.mode="cover"; G.cursor={x:1,y:3};
+  logMsg("The Hollow host holds the far bank. Cross the river!","gold");
+  syncPanel();
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
